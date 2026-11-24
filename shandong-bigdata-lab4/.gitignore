@@ -1,0 +1,5 @@
+data/transactions.txt
+logs/
+__pycache__/
+*.pyc
+results/result_*.txt.part

@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>网站日志分析系统 · 实验五</title>
+<style>
+  :root{
+    --bg:#f5f7fb; --card:#ffffff; --line:#e6ebf5; --txt:#1f2937; --sub:#6b7280;
+    --blue:#3b82f6; --cyan:#06b6d4; --violet:#8b5cf6; --green:#10b981;
+    --amber:#f59e0b; --red:#ef4444; --pink:#ec4899;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font-family:"Microsoft YaHei","PingFang SC",Segoe UI,sans-serif;}
+  header{background:linear-gradient(120deg,#1e3a8a,#3b82f6 55%,#06b6d4);
+         color:#fff;padding:22px 32px;}
+  header h1{margin:0;font-size:21px;font-weight:600;letter-spacing:.5px;}
+  header p{margin:6px 0 0;font-size:12.5px;opacity:.85;}
+  .wrap{max-width:1360px;margin:0 auto;padding:20px 24px 56px;}
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:18px;}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;
+       padding:14px 16px;box-shadow:0 1px 3px rgba(16,24,40,.05);}
+  .kpi .label{font-size:12px;color:var(--sub);margin-bottom:8px;}
+  .kpi .value{font-size:26px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;}
+  .kpi .unit{font-size:12px;color:var(--sub);margin-left:3px;font-weight:400;}
+  .kpi.b .value{color:var(--blue);} .kpi.c .value{color:var(--cyan);}
+  .kpi.v .value{color:var(--violet);} .kpi.g .value{color:var(--green);}
+  .kpi.r .value{color:var(--red);}
+  .grid{display:grid;gap:16px;}
+  .g2{grid-template-columns:1.35fr 1fr;}
+  .g3{grid-template-columns:repeat(3,1fr);}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+        padding:16px 18px 10px;box-shadow:0 1px 3px rgba(16,24,40,.05);}
+  .card h2{margin:0 0 2px;font-size:14.5px;font-weight:600;}
+  .card .hint{margin:0 0 10px;font-size:11.5px;color:var(--sub);}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);}
+  th{color:var(--sub);font-weight:500;font-size:11.5px;}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;}
+  .bar{height:6px;border-radius:3px;background:var(--blue);}
+  .tag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;}
+  .t2{background:#dcfce7;color:#15803d;} .t3{background:#dbeafe;color:#1d4ed8;}
+  .t4{background:#fee2e2;color:#b91c1c;} .t5{background:#fef3c7;color:#b45309;}
+  select{padding:6px 10px;border:1px solid var(--line);border-radius:8px;
+         font-size:13px;background:#fff;color:var(--txt);min-width:280px;}
+  .rec-list{display:flex;flex-direction:column;gap:8px;margin-top:12px;}
+  .rec-item{display:flex;align-items:center;gap:10px;padding:9px 12px;
+            border:1px solid var(--line);border-radius:9px;background:#fafbff;}
+  .rec-item .idx{width:20px;height:20px;border-radius:50%;background:var(--violet);
+                 color:#fff;font-size:11px;display:flex;align-items:center;
+                 justify-content:center;flex:0 0 20px;}
+  .rec-item .pg{flex:1;font-family:Consolas,monospace;font-size:12.5px;}
+  .rec-item .sc{font-size:11.5px;color:var(--sub);font-variant-numeric:tabular-nums;}
+  .rec-item .meter{width:70px;height:5px;border-radius:3px;background:#e9e5ff;overflow:hidden;}
+  .rec-item .meter i{display:block;height:100%;background:var(--violet);}
+  footer{text-align:center;color:var(--sub);font-size:11.5px;margin-top:26px;}
+  @media (max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr);}
+    .g2,.g3{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<header>
+  <h1>网站访问日志分析系统</h1>
+  <p>数据源：<span id="meta">—</span> ｜ Hadoop MapReduce + Spark 离线计算 ｜ 页面推荐：Item-based CF</p>
+</header>
+
+<div class="wrap">
+  <div class="kpis">
+    <div class="kpi b"><div class="label">总访问量 PV</div><div class="value" id="k-pv">—</div></div>
+    <div class="kpi c"><div class="label">独立访客 UV</div><div class="value" id="k-uv">—</div></div>
+    <div class="kpi v"><div class="label">有效会话数</div><div class="value" id="k-sess">—</div></div>
+    <div class="kpi g"><div class="label">统计天数</div><div class="value" id="k-days">—<span class="unit">天</span></div></div>
+    <div class="kpi r"><div class="label">5xx 错误率</div><div class="value" id="k-err">—<span class="unit">%</span></div></div>
+  </div>
+
+  <div class="grid g2" style="margin-bottom:16px;">
+    <div class="card">
+      <h2>每日 PV / UV 趋势</h2>
+      <p class="hint">折线 = 日 PV，柱 = 日 UV；PV 逐日增长说明站点流量在上升</p>
+      <svg id="chart-daily" height="230"></svg>
+    </div>
+    <div class="card">
+      <h2>24 小时访问分布</h2>
+      <p class="hint">定位访问高峰时段，用于安排备份与扩容窗口</p>
+      <svg id="chart-hourly" height="230"></svg>
+    </div>
+  </div>
+
+  <div class="grid g3" style="margin-bottom:16px;">
+    <div class="card"><h2>操作系统占比</h2><p class="hint">按 User-Agent 解析</p>
+      <svg id="chart-os" height="200"></svg></div>
+    <div class="card"><h2>浏览器占比</h2><p class="hint">按 User-Agent 解析</p>
+      <svg id="chart-browser" height="200"></svg></div>
+    <div class="card"><h2>HTTP 状态码分布</h2><p class="hint">5xx 需重点排查</p>
+      <svg id="chart-status" height="200"></svg></div>
+  </div>
+
+  <div class="grid g2" style="margin-bottom:16px;">
+    <div class="card">
+      <h2>热门页面 Top 10</h2>
+      <p class="hint">按 PV 排序，查询串已剥离</p>
+      <table id="tbl-urls"></table>
+    </div>
+    <div class="card">
+      <h2>高频访问 IP Top 10</h2>
+      <p class="hint">访问量畸高的 IP 往往是爬虫或攻击源</p>
+      <table id="tbl-ips"></table>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px;">
+    <h2>页面推荐（Item-based Collaborative Filtering）</h2>
+    <p class="hint">选择当前访问页面，系统按余弦相似度返回最相关的 Top 10 页面</p>
+    <select id="sel-page"></select>
+    <div class="rec-list" id="rec-list"></div>
+  </div>
+
+  <div class="card">
+    <h2>共现强度最高的页面组合</h2>
+    <p class="hint">同一会话内被一起访问的次数，是推荐相似度的原始依据</p>
+    <table id="tbl-pairs"></table>
+  </div>
+
+  <footer>山东大学《大数据管理与分析》实验五 · 李昕泽 202400390048</footer>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function(){
+  var D = window.LAB5_DATA || {};
+  var COLORS = ["#3b82f6","#06b6d4","#8b5cf6","#10b981","#f59e0b","#ef4444","#ec4899","#64748b"];
+  var NS = "http://www.w3.org/2000/svg";
+
+  function el(tag, attrs, text){
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function fmt(n){ return (n==null||isNaN(n)) ? "—" : Number(n).toLocaleString("en-US"); }
+  function svg(id){ var s=document.getElementById(id); s.innerHTML=""; return s; }
+  function w(id){ return document.getElementById(id).clientWidth || 400; }
+
+  // ---------- KPI ----------
+  var s = D.summary || {};
+  document.getElementById("meta").textContent =
+    (D.meta ? D.meta.source : "—") + " · 生成于 " + (D.meta ? D.meta.generated : "—");
+  document.getElementById("k-pv").textContent = fmt(s.pv);
+  document.getElementById("k-uv").textContent = fmt(s.uv);
+  document.getElementById("k-sess").textContent = fmt(s.sessions);
+  document.getElementById("k-days").innerHTML = fmt(s.days) + '<span class="unit">天</span>';
+  document.getElementById("k-err").innerHTML =
+    ((s.error_rate||0)*100).toFixed(2) + '<span class="unit">%</span>';
+
+  // ---------- 通用：折线 + 柱 ----------
+  function drawDaily(){
+    var box = svg("chart-daily"), W = w("chart-daily"), H = 230;
+    var m = {t:14,r:14,b:26,l:52};
+    var iw = W-m.l-m.r, ih = H-m.t-m.b;
+    var rows = D.daily || [];
+    if (!rows.length) return;
+    var maxPv = Math.max.apply(null, rows.map(function(r){return r.pv;}));
+    var maxUv = Math.max.apply(null, rows.map(function(r){return r.uv;}));
+    var n = rows.length, step = iw / n;
+
+    for (var g=0; g<=4; g++){
+      var y = m.t + ih*g/4;
+      box.appendChild(el("line",{x1:m.l,y1:y,x2:m.l+iw,y2:y,stroke:"#eef1f7"}));
+      box.appendChild(el("text",{x:m.l-8,y:y+3,"text-anchor":"end",
+        "font-size":"10","fill":"#9aa4b2"}, fmt(Math.round(maxPv*(1-g/4)))));
+    }
+    // 柱：UV
+    rows.forEach(function(r,i){
+      var h = ih * (r.uv/maxUv) * 0.55;
+      box.appendChild(el("rect",{x:m.l+i*step+step*0.28, y:m.t+ih-h,
+        width:step*0.44, height:h, rx:2, fill:"#cfe6ff"}));
+    });
+    // 折线：PV
+    var pts = rows.map(function(r,i){
+      return [m.l+step*i+step/2, m.t+ih*(1-r.pv/maxPv)];
+    });
+    box.appendChild(el("polyline",{points:pts.map(function(p){return p.join(",");}).join(" "),
+      fill:"none", stroke:"#3b82f6", "stroke-width":"2.2","stroke-linejoin":"round"}));
+    pts.forEach(function(p,i){
+      box.appendChild(el("circle",{cx:p[0],cy:p[1],r:3.4,fill:"#fff",stroke:"#3b82f6","stroke-width":"2"}));
+      box.appendChild(el("text",{x:p[0],y:H-8,"text-anchor":"middle","font-size":"10",
+        fill:"#6b7280"}, rows[i].date.slice(5)));
+    });
+  }
+
+  function drawHourly(){
+    var box = svg("chart-hourly"), W = w("chart-hourly"), H = 230;
+    var m = {t:14,r:10,b:26,l:46};
+    var iw = W-m.l-m.r, ih = H-m.t-m.b;
+    var rows = D.hourly || [];
+    if (!rows.length) return;
+    var max = Math.max.apply(null, rows.map(function(r){return r.pv;}));
+    var bw = iw / 24;
+    rows.forEach(function(r,i){
+      var h = ih * r.pv/max;
+      var peak = r.pv >= max*0.92;
+      box.appendChild(el("rect",{x:m.l+i*bw+bw*0.14, y:m.t+ih-h,
+        width:bw*0.72, height:h, rx:2, fill: peak ? "#f59e0b" : "#3b82f6",
+        opacity: peak ? 1 : 0.82}));
+      if (i%3===0) box.appendChild(el("text",{x:m.l+i*bw+bw/2, y:H-8,
+        "text-anchor":"middle","font-size":"10",fill:"#6b7280"}, r.hour+""));
+    });
+    box.appendChild(el("text",{x:m.l, y:10, "font-size":"10", fill:"#9aa4b2"}, fmt(max)));
+  }
+
+  // ---------- 环形图 ----------
+  function drawDonut(id, rows, key){
+    var box = svg(id), W = w(id), H = 200;
+    if (!rows.length) return;
+    var cx = W*0.34, cy = H/2, R = 66, r0 = 40;
+    var total = rows.reduce(function(a,b){return a+b.pv;},0);
+    var acc = -Math.PI/2;
+    rows.forEach(function(row,i){
+      var ang = row.pv/total * Math.PI*2;
+      var a1 = acc, a2 = acc+ang;
+      var large = ang > Math.PI ? 1 : 0;
+      var p = [
+        "M", cx+R*Math.cos(a1), cy+R*Math.sin(a1),
+        "A", R, R, 0, large, 1, cx+R*Math.cos(a2), cy+R*Math.sin(a2),
+        "L", cx+r0*Math.cos(a2), cy+r0*Math.sin(a2),
+        "A", r0, r0, 0, large, 0, cx+r0*Math.cos(a1), cy+r0*Math.sin(a1), "Z"
+      ].join(" ");
+      box.appendChild(el("path",{d:p, fill:COLORS[i%COLORS.length], stroke:"#fff","stroke-width":"1.5"}));
+      acc = a2;
+    });
+    // 图例
+    rows.slice(0,6).forEach(function(row,i){
+      var y = 34 + i*24, x = W*0.62;
+      box.appendChild(el("rect",{x:x, y:y-9, width:10, height:10, rx:2,
+        fill:COLORS[i%COLORS.length]}));
+      var pct = (row.pv/total*100).toFixed(1)+"%";
+      box.appendChild(el("text",{x:x+16, y:y, "font-size":"11.5", fill:"#4b5563"},
+        row[key].length>11 ? row[key].slice(0,11)+"…" : row[key]));
+      box.appendChild(el("text",{x:W-6, y:y, "text-anchor":"end","font-size":"11",
+        fill:"#9aa4b2"}, pct));
+    });
+  }
+
+  // ---------- 状态码横条 ----------
+  function drawStatus(){
+    var box = svg("chart-status"), W = w("chart-status"), H = 200;
+    var rows = (D.status||[]).slice().sort(function(a,b){return b.pv-a.pv;});
+    if (!rows.length) return;
+    var max = Math.max.apply(null, rows.map(function(r){return r.pv;}));
+    var total = rows.reduce(function(a,b){return a+b.pv;},0);
+    var bh = 18, gap = 12, top = 20;
+    rows.forEach(function(r,i){
+      var y = top + i*(bh+gap);
+      var cls = r.status.charAt(0);
+      var color = cls==="2" ? "#10b981" : cls==="3" ? "#3b82f6" : cls==="4" ? "#f59e0b" : "#ef4444";
+      box.appendChild(el("text",{x:0, y:y+13, "font-size":"11.5", fill:"#4b5563"}, r.status));
+      box.appendChild(el("rect",{x:34, y:y, width:Math.max(2,(W-118)*r.pv/max), height:bh,
+        rx:4, fill:color, opacity:.85}));
+      box.appendChild(el("text",{x:W-4, y:y+13, "text-anchor":"end","font-size":"11",
+        fill:"#9aa4b2"}, fmt(r.pv)+" · "+(r.pv/total*100).toFixed(1)+"%"));
+    });
+  }
+
+  // ---------- 表格 ----------
+  function drawTable(id, rows, cols){
+    var t = document.getElementById(id);
+    var h = "<thead><tr>" + cols.map(function(c){
+      return "<th"+(c.num?' style="text-align:right"':'')+">"+c.title+"</th>"; }).join("") + "</tr></thead><tbody>";
+    var max = Math.max.apply(null, rows.map(function(r){return r[cols[cols.length-1].key];}));
+    rows.forEach(function(r){
+      h += "<tr>";
+      cols.forEach(function(c,ci){
+        var v = r[c.key];
+        if (c.num) h += '<td class="num">'+fmt(v)+"</td>";
+        else if (ci === cols.length-1)
+          h += '<td><div style="display:flex;align-items:center;gap:8px">'+
+               '<div class="bar" style="width:'+Math.max(3,90*v/max)+'px"></div>'+
+               '<span class="num" style="font-size:11.5px;color:#6b7280">'+fmt(v)+"</span></div></td>";
+        else h += "<td>"+v+"</td>";
+      });
+      h += "</tr>";
+    });
+    t.innerHTML = h + "</tbody>";
+  }
+
+  // ---------- 推荐 ----------
+  function renderRec(page){
+    var box = document.getElementById("rec-list");
+    var rec = (D.recommend && D.recommend.items) || {};
+    var list = rec[page] || [];
+    if (!list.length){
+      box.innerHTML = '<div style="color:#9aa4b2;font-size:12.5px;padding:10px">'+
+        "该页面没有足够的共现数据（会话数不足），无法生成推荐。</div>";
+      return;
+    }
+    var maxScore = Math.max.apply(null, list.map(function(x){return x.score;}));
+    box.innerHTML = list.map(function(x,i){
+      return '<div class="rec-item"><div class="idx">'+(i+1)+'</div>'+
+        '<div class="pg">'+x.page+'</div>'+
+        '<div class="meter"><i style="width:'+Math.round(100*x.score/maxScore)+'%"></i></div>'+
+        '<div class="sc">cos='+x.score.toFixed(3)+' ｜ 共现 '+x.co+' 次</div></div>';
+    }).join("");
+  }
+
+  function initRec(){
+    var rec = (D.recommend && D.recommend.items) || {};
+    var pages = Object.keys(rec).sort();
+    var sel = document.getElementById("sel-page");
+    if (!pages.length){
+      sel.innerHTML = "<option>无推荐数据</option>";
+      document.getElementById("rec-list").innerHTML =
+        '<div style="color:#9aa4b2;font-size:12.5px;padding:10px">'+
+        "未找到 recommend.json，请先运行分析脚本。</div>";
+      return;
+    }
+    sel.innerHTML = pages.map(function(p){ return '<option value="'+p+'">'+p+"</option>"; }).join("");
+    sel.onchange = function(){ renderRec(sel.value); };
+    renderRec(pages[0]);
+  }
+
+  function drawAll(){
+    drawDaily(); drawHourly();
+    drawDonut("chart-os", D.os || [], "os");
+    drawDonut("chart-browser", D.browser || [], "browser");
+    drawStatus();
+    drawTable("tbl-urls", (D.urls||[]).slice(0,10),
+      [{title:"页面",key:"path"},{title:"PV",key:"pv",num:true}]);
+    drawTable("tbl-ips", (D.ips||[]).slice(0,10),
+      [{title:"IP",key:"ip"},{title:"PV",key:"pv",num:true}]);
+    var pairs = (D.pairs||[]).slice(0,8).map(function(p){
+      return {pair:p.a+"  +  "+p.b, co:p.co, cos:p.cos};
+    });
+    drawTable("tbl-pairs", pairs,
+      [{title:"页面组合",key:"pair"},{title:"共现次数",key:"co",num:true}]);
+  }
+
+  drawAll(); initRec();
+  var t; window.addEventListener("resize", function(){
+    clearTimeout(t); t = setTimeout(drawAll, 150);
+  });
+})();
+</script>
+</body>
+</html>

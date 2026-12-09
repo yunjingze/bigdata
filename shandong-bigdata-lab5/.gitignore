@@ -1,0 +1,7 @@
+# 生成的大文件（用 gen_log.py 一条命令即可复现）
+data/access.log
+data/*.log
+out/
+__pycache__/
+*.pyc
+.DS_Store

@@ -8,6 +8,7 @@
 | [shandong-bigdata-lab2](./shandong-bigdata-lab2) | 熟悉常用的 HDFS 与 MapReduce 操作 | HDFS Java API、MapReduce |
 | [shandong-bigdata-lab3](./shandong-bigdata-lab3) | PageRank 算法实现（含 HBase 常用操作） | HBase、MapReduce、Spark |
 | [shandong-bigdata-lab4](./shandong-bigdata-lab4) | 并行化数据挖掘算法设计：Apriori 频繁项集挖掘 | Spark（伪分布式 YARN）、Python |
+| [shandong-bigdata-lab5](./shandong-bigdata-lab5) | 数据分析系统设计与实现：网站日志分析系统 + 页面推荐 | Hadoop Streaming、Spark SQL/RDD、可视化仪表盘 |
 
 ## 运行环境
 
